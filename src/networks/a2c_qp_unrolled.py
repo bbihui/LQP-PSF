@@ -7,8 +7,6 @@ import atexit
 from datetime import datetime
 import os
 import numpy as np
-import time
-import csv
 
 class A2CQPUnrolled(A2CBuilder.Network):
     def __init__(self, params, **kwargs):   # where to find the kwargs??
@@ -19,8 +17,6 @@ class A2CQPUnrolled(A2CBuilder.Network):
         NetworkBuilder.BaseNetwork.__init__(self)
         self.n_obs = input_shape[0]
         self.load(params)
-        self.mu_times = []
-        self.csv_filename = "mu_times.csv"
 
         if self.separate:
             raise NotImplementedError()
@@ -72,12 +68,14 @@ class A2CQPUnrolled(A2CBuilder.Network):
             'norm_func_name' : self.normalization,
             'dense_func' : torch.nn.Linear,
             'd2rl' : self.is_d2rl,
-            'norm_only_first_layer' : self.norm_only_first_layer
+            'norm_only_first_layer' : self.norm_only_first_layer,
+            # 'device' : self.device,
         }
         self.value_net = self._build_mlp(**value_mlp_args)
+        self.value_net.to(self.device)
 
         sigma_init = self.init_factory.create(**self.space_config['sigma_init'])
-        self.sigma = nn.Parameter(torch.zeros(self.actions_num, requires_grad=True, dtype=torch.float32), requires_grad=True)
+        self.sigma = nn.Parameter(torch.zeros(self.actions_num, requires_grad=True, dtype=torch.float32), requires_grad=True).to(self.device)
 
         mlp_init = self.init_factory.create(**self.initializer)
 
@@ -103,11 +101,8 @@ class A2CQPUnrolled(A2CBuilder.Network):
             # When MPC is run using OSQP, dump the iteration counts (collected by QPUnrolledNetwork) to CSV
             tag = f"{self.run_name}_mpc_iter_count"
             filename = os.path.join(directory, f"{tag}_{timestamp}.csv")
-            # iter_counts = self.policy_net.info['osqp_iter_counts']
-            # 使用 get 方法避免 KeyError
-            iter_counts = self.policy_net.info.get('osqp_iter_counts', [])
-            if iter_counts:
-                np.savetxt(filename, iter_counts, fmt='%d')
+            iter_counts = self.policy_net.info['osqp_iter_counts']
+            np.savetxt(filename, iter_counts, fmt='%d')
         if self.mpc_baseline is not None and self.mpc_baseline.get("robust_method", None) is not None:
             # When robust MPC is used, dump the per-step times (collected by QPUnrolledNetwork) to CSV
             tag = f"{self.run_name}_running_time"
@@ -115,28 +110,12 @@ class A2CQPUnrolled(A2CBuilder.Network):
             running_time = self.policy_net.info['running_time']
             np.savetxt(filename, running_time, fmt='%f')
 
-    def write_mu_time_to_csv(self, mu_time):
-        # 将mu_time写入CSV文件
-        with open(self.csv_filename, mode='a', newline='') as file:
-            writer = csv.writer(file)
-            writer.writerow([mu_time])
-
     def forward(self, obs_dict):
         obs = obs_dict['obs']
         obs = obs.double()
         info = obs_dict.get('info', {})
-        if self.is_test:
-            # 记录开始时间
-            start_time = time.time()
-            mu = self.policy_net(obs, info=info)[:, :self.actions_num]
-            # 记录结束时间
-            end_time = time.time()
-            # 计算并存储计算mu的时间
-            mu_time = end_time - start_time
-            self.mu_times.append(mu_time)
-            self.write_mu_time_to_csv(mu_time)  # 将时间写入CSV文件
-        else:
-            mu = self.policy_net(obs, info=info)[:, :self.actions_num]
+        mu = self.policy_net(obs, info=info)[:, :self.actions_num]
+        self.value_net = self.value_net.to(self.device)
         value = self.value_net(obs)
         sigma = self.sigma
         states = None   # reserved for RNN

@@ -7,8 +7,10 @@ import random
 import os
 import matplotlib.pyplot as plt
 
+torch.set_default_dtype(torch.float64)
+
 # seed
-seed = 42
+seed = 41
 random.seed(seed)
 np.random.seed(seed)
 torch.manual_seed(seed)
@@ -31,8 +33,8 @@ exp_name = f"test_lqr"
 state0 = [-1,0]
 x_ref = [0,0]
 
-env_name = "cartpole"
-# 创建环境实例
+# env_name = "double_integrator"
+# # 创建环境实例
 # env = env_creators["double_integrator"](
 #     noise_level=noise_level,
 #     bs=bs,
@@ -44,12 +46,15 @@ env_name = "cartpole"
 #     quiet = True,
 #     # Q = np.diag([10., 1e-4, 100., 1e-4]),
 #     # R = np.array([[1]]),
-#     device = device
+#     device = device,
+#     env_name_ = env_name,
 # )
+
+env_name = "cartpole"
 env = env_creators[env_name](
     noise_level=noise_level,
     bs=bs,
-    max_steps=100,
+    max_steps=300,
     keep_stats=True,
     run_name=exp_name,
     exp_name=exp_name,
@@ -57,7 +62,9 @@ env = env_creators[env_name](
     quiet = True,
     # Q = np.diag([10., 0, 100., 0]),
     # R = np.array([[1]]),
-    device = device
+    device = device,
+    env_name_ = env_name,
+    random_seed = seed,
 )
 
 # 收集数据的函数
@@ -211,9 +218,15 @@ def plot_states_controls(states, controls):
     if env_name == "cartpole":
         for i, state_label in enumerate(['x', 'x_dot', 'theta', 'theta_dot', 'x_ref']):
             plt.plot(state_array[:,i], label=f'{state_label}')
+            plt.axhline(y=0.5, color='gray', linestyle='--')
+            plt.axhline(y=-0.5, color='gray', linestyle='--')
+            plt.axhline(y=1.8, color='gray', linestyle='--')
+            plt.axhline(y=-1.8, color='gray', linestyle='--')
     elif env_name == "double_integrator":
-        for i, state_label in enumerate(['x', 'x_dot']):
+        for i, state_label in enumerate(['x', 'x_dot', 'x_ref']):
             plt.plot(state_array[:,i], label=f'{state_label}')
+            plt.axhline(y=0.5, color='gray', linestyle='--')
+            plt.axhline(y=-0.5, color='gray', linestyle='--')
     
     plt.xlabel('Time Step')
     plt.ylabel('State Value')
@@ -233,7 +246,7 @@ def plot_states_controls(states, controls):
 if __name__ == "__main__":    
     num_episodes = 100  # 假设我们想要100个episodes的数据
     is_test = 1
-    is_visualize = 0
+    is_visualize = 1
     save_interval = 10  # 每10个episodes保存一次数据
     if is_test:
         if is_visualize:

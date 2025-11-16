@@ -9,7 +9,6 @@ import glob
 import copy
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 import numpy as np
-import csv
 
 from rl_games.common import env_configurations, vecenv
 from rl_games.torch_runner import Runner
@@ -20,6 +19,9 @@ from src.psf.integrated_env_creators import integrated_env_creators
 from src.envs.mpc_baseline_parameters import get_mpc_baseline_parameters
 from src.utils.rlgame_utils import RLGPUEnv, RLGPUAlgoObserver
 from src.networks.a2c_qp_unrolled import A2CQPUnrolledBuilder
+
+from tensorboardX import SummaryWriter
+from datetime import datetime
 
 model_builder.register_network('qp_unrolled', A2CQPUnrolledBuilder)
 
@@ -101,6 +103,14 @@ def get_num_parallel():
         else:
             return 1
 
+# if args.train_or_test == "train":
+#     log_dir = f"runs/reward_summaries/{args.env}_{args.exp_name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+#     writer = SummaryWriter(log_dir=log_dir)
+#     print(f"TensorBoard logs saved to: {log_dir}")
+# else:
+#     writer = None
+writer = None
+
 default_env_config = {
     "random_seed": args.seed,
     "quiet": args.quiet,
@@ -116,6 +126,7 @@ default_env_config = {
     "reward_shaping": args.reward_shaping,
     "train_or_test": args.train_or_test,
     "env_name_": args.env,
+    # "writer": writer,
 }
 
 blacklist_keys = lambda d, blacklist: {k: d[k] for k in d if not (k in blacklist)}
@@ -134,6 +145,9 @@ file_path = os.path.dirname(__file__)
 with open(os.path.join(file_path, "runner_config.yaml")) as f:
     runner_config = yaml.safe_load(f)
 full_experiment_name = args.env + "_" + args.exp_name
+
+# runner_config["params"]["config"]["clip_actions"] = False       # for all tests
+
 runner_config["params"]["seed"] = args.seed
 runner_config["params"]["config"]["train_or_test"] = args.train_or_test
 runner_config["params"]["config"]["num_actors"] = args.num_parallel
@@ -149,6 +163,7 @@ runner_config["params"]["config"]["name"] = args.env
 runner_config["params"]["config"]["full_experiment_name"] = full_experiment_name
 runner_config["params"]["network"]["mlp"]["units"] = [args.mlp_size_last * i for i in (4, 2, 1)]
 runner_config["params"]["config"]["save_frequency"] = args.save_freq
+runner_config["params"]["config"]["device_name"] = args.device
 runner_config["params"]["config"]["device"] = args.device
 runner_config["params"]["network"].pop("rnn")
 runner_config["params"]["config"]["learning_rate"] = args.initial_lr
@@ -160,7 +175,7 @@ if args.batch_test:
     runner_config["params"]["config"]["player"]["games_num"] = args.num_parallel
 
 if args.qp_unrolled:
-    runner_config["params"]["config"]["clip_actions"] = False
+    # runner_config["params"]["config"]["clip_actions"] = False
     runner_config["params"]["network"]["name"] = "qp_unrolled"
     runner_config["params"]["network"]["custom"] = {
         "device": args.device,
@@ -210,48 +225,36 @@ else:
     runner.load(runner_config)
 
 if __name__ == "__main__":
-    if args.train_or_test == "train":
-        runner_arg = {
-            'train': True,
-            'play': False,
-        }
-        if args.initialize_from_experiment:
-            full_checkpoint_name = args.env + "_" + args.initialize_from_experiment
-            checkpoint_dir = f"runs/{full_checkpoint_name}/nn"
-            checkpoint_name = f"{checkpoint_dir}/{args.env}.pth"
-            runner_arg['checkpoint'] = checkpoint_name
-        runner.run(runner_arg)
-    elif args.train_or_test == "test":
-        if not args.mpc_baseline_N:
-            checkpoint_dir = f"runs/{full_experiment_name}/nn"
-            if args.epoch_index == -1:
+    try:
+        if args.train_or_test == "train":
+            runner_arg = {
+                'train': True,
+                'play': False,
+            }
+            if args.initialize_from_experiment:
+                full_checkpoint_name = args.env + "_" + args.initialize_from_experiment
+                checkpoint_dir = f"runs/{full_checkpoint_name}/nn"
                 checkpoint_name = f"{checkpoint_dir}/{args.env}.pth"
-                # checkpoint_name = f"{checkpoint_dir}/last_tankep200000rew_-471861.34_.pth"
+                runner_arg['checkpoint'] = checkpoint_name
+            runner.run(runner_arg)
+        elif args.train_or_test == "test":
+            if not args.mpc_baseline_N:
+                checkpoint_dir = f"runs/{full_experiment_name}/nn"
+                if args.epoch_index == -1:
+                    checkpoint_name = f"{checkpoint_dir}/{args.env}.pth"
+                    # checkpoint_name = f"{checkpoint_dir}/last_tankep200000rew_-471861.34_.pth"
+                else:
+                    list_of_files = glob.glob(f"{checkpoint_dir}/last_{args.env}_ep_{args.epoch_index}_rew_*.pth")
+                    checkpoint_name = max(list_of_files, key=os.path.getctime)
             else:
-                list_of_files = glob.glob(f"{checkpoint_dir}/last_{args.env}_ep_{args.epoch_index}_rew_*.pth")
-                checkpoint_name = max(list_of_files, key=os.path.getctime)
-        else:
-            checkpoint_name = None
-        runner.run({
-            'train': False,
-            'play': True,
-            'checkpoint' : checkpoint_name,
-        })
-        # print avg time
-        # CSV文件路径
-        csv_file_path = 'mu_times.csv'
-
-        # 读取CSV文件
-        with open(csv_file_path, mode='r', newline='') as file:
-            reader = csv.reader(file)
-            numbers = [float(row[0]) for row in reader if row]  # 读取每一行的第一个元素并转换为浮点数
-
-        # 计算平均值
-        if numbers:
-            average = sum(numbers) / len(numbers)
-            print(f"Average time: {average}")
-        else:
-            print("No numbers to calculate the average.")
-
-        # if os.path.exists(csv_file_path):
-        #     os.remove(csv_file_path)
+                checkpoint_name = None
+            runner.run({
+                'train': False,
+                'play': True,
+                'checkpoint' : checkpoint_name,
+            })
+    finally:
+        if writer is not None:
+            writer.close()
+            print("TensorBoard writer closed")
+    

@@ -71,8 +71,13 @@ def safe_filesystem_op(func, *args, **kwargs):
 def safe_save(state, filename):
     return safe_filesystem_op(torch.save, state, filename)
 
-def safe_load(filename , map_location=None):
-    return safe_filesystem_op(torch.load, filename , map_location=map_location)
+def safe_load(filename):
+    # return safe_filesystem_op(torch.load, filename)
+    return safe_filesystem_op(
+        torch.load, filename, 
+        weights_only=False  # 或使用safe_globals上下文
+    )
+    
 
 def save_checkpoint(filename, state):
     print("=> saving checkpoint '{}'".format(filename + '.pth'))
@@ -80,7 +85,7 @@ def save_checkpoint(filename, state):
 
 def load_checkpoint(filename):
     print("=> loading checkpoint '{}'".format(filename))
-    state = safe_load(filename , map_location= 'cuda:0')
+    state = safe_load(filename)
     return state
 
 def parameterized_truncated_normal(uniform, mu, sigma, a, b):

@@ -106,15 +106,12 @@ rows = [
     # get_row("reproduce_mpc_16_1", "mpc", N_mpc=16),
     # get_row("reproduce_mpc_16_10", "mpc", N_mpc=16),
     # get_row("reproduce_mpc_16_100", "mpc", N_mpc=16),
-
-    get_row("mpc_10t", "mpc", N_mpc=10),
-
     # get_row("reproduce_mlp_8", "mlp", mlp_last_size=8),
     # get_row("reproduce_mlp_16", "mlp", mlp_last_size=16),
     # get_row("reproduce_mlp_32", "mlp", mlp_last_size=32),
     # get_row("reproduce_mlp_64", "mlp", mlp_last_size=64),
     
-    # get_row("reproduce_qp_4_24", "qp", n_qp=4, m_qp=24),
+    get_row("reproduce_qp_4_24", "qp", n_qp=4, m_qp=24),
     # get_row("reproduce_qp_8_48", "qp", n_qp=8, m_qp=48),
     # get_row("reproduce_qp_16_96", "qp", n_qp=16, m_qp=96),
 ]
